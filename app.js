@@ -1913,7 +1913,7 @@ function SchoolCanteenApp() {
       {/* --- CUSTOMER (PEMBELI / SISWA / TAMU) VIEW --- */}
       {/* ========================================================== */}
       {currentUser.role === 'pembeli' ? (
-        <div className="flex-1 flex flex-col pb-20 lg:pb-8">
+        <div className="flex-1 flex flex-col pb-32 lg:pb-8">
           
           {/* --- CUSTOMER TOP HEADER --- */}
           <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 px-4 sm:px-6 py-3 flex items-center justify-between shadow-xl">
@@ -1926,9 +1926,6 @@ function SchoolCanteenApp() {
                   <h1 className="text-base sm:text-lg font-black tracking-tight bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 bg-clip-text text-transparent">
                     E-Kantin Pintar
                   </h1>
-                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800/60 uppercase tracking-wider">
-                    Pesan Mandiri
-                  </span>
                 </div>
                 <p className="text-[11px] text-slate-400 hidden sm:block">
                   Pesan makanan & minuman higienis langsung dari HP Anda
@@ -2004,15 +2001,17 @@ function SchoolCanteenApp() {
               {/* Cart Button */}
               <button
                 onClick={() => { playSound('click'); setMobileCartDrawerOpen(true); }}
-                className="relative p-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition shadow-lg shadow-emerald-500/25 flex items-center space-x-1.5"
+                className="relative px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black transition shadow-lg shadow-emerald-500/30 flex items-center space-x-1.5 border border-emerald-300/40 active:scale-95 cursor-pointer"
                 title="Buka Keranjang Belanja"
               >
                 <span className="text-base">🛒</span>
-                <span className="hidden sm:inline text-xs font-black">
-                  {cart.reduce((s, i) => s + i.jumlah, 0)} Item
+                <span className="text-xs font-black">
+                  {cart.reduce((s, i) => s + i.jumlah, 0) > 0
+                    ? `${cart.reduce((s, i) => s + i.jumlah, 0)} Item`
+                    : 'Keranjang'}
                 </span>
                 {cart.length > 0 && (
-                  <span className="sm:hidden absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-rose-500 text-white font-black text-[10px] flex items-center justify-center shadow">
+                  <span className="absolute -top-2 -right-2 px-1.5 py-0.5 rounded-full bg-rose-500 text-white font-black text-[10px] flex items-center justify-center shadow-lg border-2 border-slate-900 animate-bounce">
                     {cart.reduce((s, i) => s + i.jumlah, 0)}
                   </span>
                 )}
@@ -2887,20 +2886,24 @@ function SchoolCanteenApp() {
           </main>
 
           {/* --- MOBILE FLOATING CART SUMMARY BAR --- */}
-          {cart.length > 0 && customerActiveTab === 'pesan' && (
-            <div className="lg:hidden fixed bottom-16 inset-x-0 z-30 px-4 py-2">
+          {cart.length > 0 && (
+            <div className="lg:hidden fixed bottom-[64px] inset-x-0 z-30 px-3 py-2">
               <div
                 onClick={() => { playSound('click'); setMobileCartDrawerOpen(true); }}
-                className="glass-panel bg-emerald-500 text-slate-950 px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between cursor-pointer font-black border-2 border-emerald-300 animate-slide-up"
+                className="glass-panel bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-400 text-slate-950 px-4 py-3 rounded-2xl shadow-2xl flex items-center justify-between cursor-pointer font-black border-2 border-emerald-200 animate-slide-up ring-4 ring-emerald-500/20 active:scale-[0.98] transition"
               >
-                <div className="flex items-center space-x-2">
-                  <span className="text-xl">🛒</span>
+                <div className="flex items-center space-x-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-slate-950 text-emerald-400 flex items-center justify-center text-lg font-black shadow">
+                    🛒
+                  </div>
                   <div>
-                    <div className="text-xs leading-tight">{cart.reduce((s, i) => s + i.jumlah, 0)} Item Dipilih</div>
+                    <div className="text-[11px] font-extrabold text-slate-950 leading-tight">
+                      {cart.reduce((s, i) => s + i.jumlah, 0)} Item di Keranjang
+                    </div>
                     <div className="text-sm font-black text-slate-950">{formatRupiah(cartSubtotal)}</div>
                   </div>
                 </div>
-                <div className="flex items-center space-x-1.5 bg-slate-950 text-emerald-400 px-3 py-1.5 rounded-xl text-xs font-black shadow">
+                <div className="flex items-center space-x-1.5 bg-slate-950 text-emerald-300 px-3.5 py-2 rounded-xl text-xs font-black shadow-lg">
                   <span>Lihat & Bayar</span>
                   <span>➡️</span>
                 </div>
@@ -2909,40 +2912,74 @@ function SchoolCanteenApp() {
           )}
 
           {/* --- MOBILE BOTTOM NAVIGATION BAR FOR CUSTOMER --- */}
-          <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-3 py-1.5 flex items-center justify-around shadow-2xl">
-            {[
-              { id: 'pesan', label: 'Pesan', icon: '🍱' },
-              {
-                id: 'riwayat',
-                label: 'Riwayat',
-                icon: '📜',
-                badge: transactions.filter((t) => (currentUser.id_siswa && t.id_siswa === currentUser.id_siswa) || t.nama_siswa === currentUser.nama).length
-              },
-              { id: 'kartu', label: 'Kartu', icon: '💳' },
-              { id: 'ulasan', label: 'Rating', icon: '⭐' }
-            ].map((nav) => (
-              <button
-                key={nav.id}
-                onClick={() => { playSound('click'); setCustomerActiveTab(nav.id); }}
-                className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition relative ${
-                  customerActiveTab === nav.id
-                    ? 'text-emerald-400 font-extrabold'
-                    : 'text-slate-400 hover:text-slate-200 font-medium'
-                }`}
-              >
-                <span className="text-lg relative">
-                  {nav.icon}
-                  {nav.badge > 0 && (
-                    <span className="absolute -top-1 -right-2 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black min-w-[14px] text-center">
-                      {nav.badge}
-                    </span>
-                  )}
-                </span>
-                <span className="text-[10px] mt-0.5">{nav.label}</span>
-              </button>
-            ))}
+          <div className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 px-2 py-1.5 flex items-center justify-around shadow-2xl">
+            {/* 1. Menu Katalog Tab */}
+            <button
+              onClick={() => { playSound('click'); setCustomerActiveTab('pesan'); }}
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition relative ${
+                customerActiveTab === 'pesan'
+                  ? 'text-emerald-400 font-extrabold'
+                  : 'text-slate-400 hover:text-slate-200 font-medium'
+              }`}
+            >
+              <span className="text-lg">🍱</span>
+              <span className="text-[10px] mt-0.5 font-bold">Menu</span>
+            </button>
 
-            {/* Akun / Masuk Button (Replacing Penjual Button) */}
+            {/* 2. Dedicated Keranjang Button */}
+            <button
+              onClick={() => { playSound('click'); setMobileCartDrawerOpen(true); }}
+              className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition relative ${
+                cart.length > 0
+                  ? 'text-emerald-400 font-black'
+                  : 'text-slate-400 hover:text-slate-200 font-medium'
+              }`}
+            >
+              <span className="text-lg relative">
+                🛒
+                {cart.reduce((s, i) => s + i.jumlah, 0) > 0 && (
+                  <span className="absolute -top-1 -right-3 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[9px] font-black min-w-[16px] text-center shadow-md animate-bounce">
+                    {cart.reduce((s, i) => s + i.jumlah, 0)}
+                  </span>
+                )}
+              </span>
+              <span className="text-[10px] mt-0.5 font-bold">Keranjang</span>
+            </button>
+
+            {/* 3. Riwayat Pesanan Tab */}
+            <button
+              onClick={() => { playSound('click'); setCustomerActiveTab('riwayat'); }}
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition relative ${
+                customerActiveTab === 'riwayat'
+                  ? 'text-emerald-400 font-extrabold'
+                  : 'text-slate-400 hover:text-slate-200 font-medium'
+              }`}
+            >
+              <span className="text-lg relative">
+                📜
+                {transactions.filter((t) => (currentUser.id_siswa && t.id_siswa === currentUser.id_siswa) || t.nama_siswa === currentUser.nama).length > 0 && (
+                  <span className="absolute -top-1 -right-2 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black min-w-[14px] text-center">
+                    {transactions.filter((t) => (currentUser.id_siswa && t.id_siswa === currentUser.id_siswa) || t.nama_siswa === currentUser.nama).length}
+                  </span>
+                )}
+              </span>
+              <span className="text-[10px] mt-0.5 font-bold">Riwayat</span>
+            </button>
+
+            {/* 4. Kartu Siswa Tab */}
+            <button
+              onClick={() => { playSound('click'); setCustomerActiveTab('kartu'); }}
+              className={`flex flex-col items-center justify-center py-1 px-2.5 rounded-xl transition relative ${
+                customerActiveTab === 'kartu'
+                  ? 'text-emerald-400 font-extrabold'
+                  : 'text-slate-400 hover:text-slate-200 font-medium'
+              }`}
+            >
+              <span className="text-lg">💳</span>
+              <span className="text-[10px] mt-0.5 font-bold">Kartu</span>
+            </button>
+
+            {/* 5. Akun / Masuk Tab */}
             <button
               onClick={() => {
                 playSound('click');
@@ -2953,10 +2990,10 @@ function SchoolCanteenApp() {
                   setAccountModal(true);
                 }
               }}
-              className="flex flex-col items-center justify-center py-1 px-3 rounded-xl text-slate-400 hover:text-emerald-400 font-semibold transition"
+              className="flex flex-col items-center justify-center py-1 px-2.5 rounded-xl text-slate-400 hover:text-emerald-400 font-semibold transition"
             >
               <span className="text-lg">{currentUser.isGuest ? '🔑' : '👤'}</span>
-              <span className="text-[10px] mt-0.5">{currentUser.isGuest ? 'Masuk' : 'Akun'}</span>
+              <span className="text-[10px] mt-0.5 font-bold">{currentUser.isGuest ? 'Masuk' : 'Akun'}</span>
             </button>
           </div>
 
