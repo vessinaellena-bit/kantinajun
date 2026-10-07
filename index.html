@@ -2,7 +2,12 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, shrink-to-fit=no, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-touch-fullscreen" content="yes">
+  <meta name="format-detection" content="telephone=no">
   <title>Sistem Kantin Sekolah — POS, Stok & Laporan Penjualan</title>
   <meta name="description" content="Aplikasi Kasir (POS) dan Sistem Manajemen Kantin Sekolah Terpadu dengan Multi-Pembayaran, Manajemen Stok, Data Siswa, dan Laporan Penjualan.">
   <meta name="theme-color" content="#0f172a">
@@ -50,7 +55,7 @@
   <meta http-equiv="Expires" content="0">
 
   <!-- App Custom Styles -->
-  <link rel="stylesheet" href="styles.css?v=20260928_v6">
+  <link rel="stylesheet" href="styles.css?v=20260928_v7">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen">
   <div id="root">
@@ -63,9 +68,36 @@
 
   <!-- Supabase JS Client v2 CDN -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabaseConfig.js?v=20260928_v6"></script>
+  <script src="supabaseConfig.js?v=20260928_v7"></script>
 
   <!-- App Main Script with Cache Buster -->
-  <script type="text/babel" src="app.js?v=20260928_v6"></script>
+  <script type="text/babel" src="app.js?v=20260928_v7"></script>
+
+  <!-- Kunci Layar HP / Cegah Zoom-In & Zoom-Out di iOS & Android -->
+  <script>
+    (function() {
+      // Cegah Pinch-to-zoom dengan 2 jari
+      document.addEventListener('touchmove', function(e) {
+        if (e.touches.length > 1) {
+          e.preventDefault();
+        }
+      }, { passive: false });
+
+      // Cegah gesture zoom khusus iOS Safari
+      document.addEventListener('gesturestart', function(e) { e.preventDefault(); });
+      document.addEventListener('gesturechange', function(e) { e.preventDefault(); });
+      document.addEventListener('gestureend', function(e) { e.preventDefault(); });
+
+      // Cegah double-tap to zoom
+      let lastTouchEnd = 0;
+      document.addEventListener('touchend', function(e) {
+        const now = Date.now();
+        if (now - lastTouchEnd <= 300) {
+          e.preventDefault();
+        }
+        lastTouchEnd = now;
+      }, false);
+    })();
+  </script>
 </body>
 </html>
