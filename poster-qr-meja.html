@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Poster QR Meja Kantin — Scan untuk Pesan dari HP</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    @media print {
+      .no-print { display: none !important; }
+      body { background: white !important; color: black !important; padding: 0 !important; }
+      .poster-container { box-shadow: none !important; border: 3px solid #000 !important; max-width: 100% !important; margin: 0 auto !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 sm:p-8 flex flex-col items-center justify-center">
+
+  <!-- Action Bar & Link Customizer (Hidden when printing) -->
+  <div class="no-print max-w-xl w-full mb-6 space-y-3 bg-slate-900 border border-slate-800 p-5 rounded-3xl shadow-2xl">
+    <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div class="flex items-center space-x-2.5">
+        <span class="text-2xl">🖨️</span>
+        <div>
+          <h2 class="text-sm font-black text-slate-100">Pengaturan Cetak Poster QR Meja</h2>
+          <p class="text-xs text-slate-400">Pilih tautan yang ingin dimasukkan ke QR Code sebelum dicetak</p>
+        </div>
+      </div>
+      <button
+        onclick="window.print()"
+        class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/25 transition flex items-center space-x-1.5 active:scale-95"
+      >
+        <span>🖨️</span>
+        <span>Cetak Poster (Print)</span>
+      </button>
+    </div>
+
+    <!-- Target URL Selector / Input -->
+    <div class="space-y-1.5 text-xs">
+      <label class="font-bold text-slate-300">Tautan / URL Pemesanan Pembeli:</label>
+      <div class="flex flex-col sm:flex-row gap-2">
+        <input
+          id="custom-url-input"
+          type="text"
+          value="http://192.168.1.45:5000?role=pembeli"
+          placeholder="Masukkan link online Cloudflare / Wi-Fi..."
+          class="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-emerald-400 font-mono text-xs focus:border-emerald-500 focus:outline-none"
+        />
+        <button
+          onclick="updateCustomQR()"
+          class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs border border-slate-700 transition"
+        >
+          🔄 Terapkan ke QR
+        </button>
+      </div>
+      <div class="flex flex-wrap gap-2 pt-1">
+        <button
+          onclick="setPresetUrl('http://192.168.1.45:5000?role=pembeli')"
+          class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] text-slate-300 hover:text-emerald-400 hover:border-emerald-500/50 transition"
+        >
+          📶 Wi-Fi Lokal (192.168.1.45)
+        </button>
+        <button
+          id="cf-preset-btn"
+          onclick="loadCloudflareTunnelUrl()"
+          class="px-2.5 py-1 rounded-lg bg-emerald-950/80 border border-emerald-500/50 text-[11px] text-emerald-300 hover:bg-emerald-900/50 transition font-bold"
+        >
+          ⚡ Gunakan Link Cloudflare Tunnel Online
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Printable Table Tent / Wall Poster Card -->
+  <div class="poster-container max-w-md w-full bg-gradient-to-b from-slate-900 via-slate-900 to-emerald-950 border-4 border-emerald-500/80 rounded-3xl p-8 text-center space-y-6 shadow-2xl relative overflow-hidden">
+    
+    <!-- Top Header Banner -->
+    <div class="space-y-2">
+      <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950 text-3xl shadow-lg shadow-emerald-500/30 font-black">
+        🍱
+      </div>
+      <h1 class="text-2xl font-black tracking-tight text-white uppercase">
+        Kantin Sehat Sekolah
+      </h1>
+      <div class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-extrabold text-xs uppercase tracking-widest">
+        Pesan Makanan Mandiri dari HP
+      </div>
+    </div>
+
+    <!-- Big High-Definition QR Code -->
+    <div class="bg-white p-6 rounded-3xl mx-auto inline-block shadow-2xl border-4 border-emerald-400 relative">
+      <img
+        id="qr-image"
+        src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=http://192.168.1.45:5000?role=pembeli"
+        alt="QR Code Pesan Kantin"
+        class="w-56 h-56 object-contain rounded-xl"
+      />
+      <div class="text-slate-950 font-black text-xs tracking-wider uppercase mt-3">
+        SCAN DENGAN KAMERA HP ANDA
+      </div>
+    </div>
+
+    <!-- URL Text -->
+    <div class="space-y-1">
+      <div class="text-xs text-slate-400 font-medium">Atau buka di browser HP Anda:</div>
+      <div id="url-text" class="text-emerald-400 font-mono font-black text-xs sm:text-sm bg-slate-950/80 py-2 px-4 rounded-xl border border-emerald-500/30 inline-block break-all max-w-full">
+        http://192.168.1.45:5000
+      </div>
+    </div>
+
+    <!-- 3 Simple Steps -->
+    <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 text-left space-y-2.5 text-xs text-slate-300">
+      <div class="font-extrabold text-emerald-400 text-xs uppercase tracking-wide flex items-center space-x-1.5 border-b border-slate-800 pb-1.5">
+        <span>⚡</span>
+        <span>3 Langkah Mudah Pesan Makanan:</span>
+      </div>
+
+      <div class="flex items-start space-x-2.5">
+        <span class="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">1</span>
+        <div><b>Arahkan Kamera HP</b> Anda ke QR Code di atas (atau buka link di browser).</div>
+      </div>
+
+      <div class="flex items-start space-x-2.5">
+        <span class="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">2</span>
+        <div><b>Pilih Makanan & Minuman</b>, tentukan Makan di Sini / Bungkus, lalu pilih metode bayar.</div>
+      </div>
+
+      <div class="flex items-start space-x-2.5">
+        <span class="w-5 h-5 rounded-full bg-emerald-500 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5">3</span>
+        <div><b>Dapatkan Nomor Antrean</b> (#ANT-XX) & ambil pesanan Anda saat nomor dipanggil di loket!</div>
+      </div>
+    </div>
+
+    <!-- Footer Note -->
+    <div class="text-[10px] text-slate-500">
+      Makan Sehat, Belajar Semangat • Kantin Sekolah Digital
+    </div>
+
+  </div>
+
+  <script>
+    function updateCustomQR() {
+      const inputVal = document.getElementById('custom-url-input').value.trim();
+      if (!inputVal) return;
+      document.getElementById('qr-image').src = 'https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=' + encodeURIComponent(inputVal);
+      document.getElementById('url-text').innerText = inputVal;
+    }
+
+    function setPresetUrl(url) {
+      document.getElementById('custom-url-input').value = url;
+      updateCustomQR();
+    }
+
+    async function loadCloudflareTunnelUrl() {
+      try {
+        const res = await fetch('active_tunnel.json');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.buyerUrl) {
+            setPresetUrl(data.buyerUrl);
+            return;
+          }
+        }
+      } catch(e) {}
+      alert('Tautan Cloudflare Tunnel belum aktif. Jalankan "jalankan-kantin-online.bat" terlebih dahulu!');
+    }
+
+    // Auto-check active_tunnel.json on load
+    fetch('active_tunnel.json')
+      .then(r => r.json())
+      .then(data => {
+        if (data.buyerUrl) {
+          setPresetUrl(data.buyerUrl);
+        }
+      })
+      .catch(() => {});
+  </script>
+
+</body>
+</html>
