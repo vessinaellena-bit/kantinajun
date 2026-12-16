@@ -431,6 +431,7 @@ function SchoolCanteenApp() {
   const [guestLoginForm, setGuestLoginForm] = useState({ nama: '', kelas: 'Umum / Tamu' });
   const [studentLoginCredentials, setStudentLoginCredentials] = useState({ identifier: '', pin: '' });
   const [newStudentForm, setNewStudentForm] = useState({ nama: '', nomor_induk: '', kelas: 'Kelas 1 SD', pin: '1234', saldo: 50000 });
+  const [isRegisteringStudent, setIsRegisteringStudent] = useState(false);
   const [sellerPinInput, setSellerPinInput] = useState('');
   const [sellerNameInput, setSellerNameInput] = useState('Ibu Kantin Siti');
 
@@ -462,6 +463,15 @@ function SchoolCanteenApp() {
   const [modalCategory, setModalCategory] = useState('Makanan Berat');
   const [priceModal, setPriceModal] = useState({ open: false, menu: null, newPrice: '' });
   const [stockModal, setStockModal] = useState({ open: false, type: 'masuk', menuId: '', qty: 1, note: '', supplierId: '' });
+  const [expiredModal, setExpiredModal] = useState({
+    open: false,
+    menuId: '',
+    qty: 1,
+    reason: 'Kadaluarsa (Expired Date Lewat)',
+    customNote: '',
+    autoMarkUnavailable: true
+  });
+  const [stockFilterType, setStockFilterType] = useState('Semua'); // 'Semua', 'masuk', 'keluar_biasa', 'expired'
   const [studentModal, setStudentModal] = useState({ open: false, mode: 'create', data: null });
   const [topupModal, setTopupModal] = useState({ open: false, student: null, amount: 20000 });
   const [supplierModal, setSupplierModal] = useState({ open: false, data: null });
@@ -723,55 +733,114 @@ function SchoolCanteenApp() {
       return;
     }
 
-    // 1. Cek Duplikasi Nama Lengkap (Setiap pembeli hanya boleh memiliki 1 akun)
-    const duplicateByName = students.find((s) =>
-      s.nama && s.nama.trim().toLowerCase() === trimmedName.toLowerCase()
-    );
-    if (duplicateByName) {
-      showToast(`Akun dengan nama "${duplicateByName.nama}" sudah terdaftar! Pembeli hanya boleh memiliki 1 akun.`, 'error');
-      setStudentLoginCredentials({ identifier: duplicateByName.nomor_induk || duplicateByName.nama, pin: '' });
-      setLoginTab('login_siswa');
-      return;
-    }
-
-    // 2. Cek Duplikasi NISN / No. HP / WhatsApp
-    const duplicateById = students.find((s) =>
-      s.nomor_induk && s.nomor_induk.trim().toLowerCase() === trimmedNoInduk.toLowerCase()
-    );
-    if (duplicateById) {
-      showToast(`NISN / No. WhatsApp "${trimmedNoInduk}" sudah terdaftar pada akun "${duplicateById.nama}"!`, 'error');
-      setStudentLoginCredentials({ identifier: duplicateById.nomor_induk, pin: '' });
-      setLoginTab('login_siswa');
-      return;
-    }
-
-    const cleanPin = (studentData.pin && studentData.pin.trim()) || '1234';
-    const id_siswa = 'SIS-' + Math.floor(1000 + Math.random() * 9000);
-    const newStudent = {
-      id_siswa,
-      nama: trimmedName,
-      nomor_induk: trimmedNoInduk,
-      kelas: (studentData.kelas && studentData.kelas.trim()) || 'Kelas 1 SD',
-      saldo: Number(studentData.saldo) || 50000,
-      pin: cleanPin,
-      status: 'aktif',
-      foto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
-      created_at: new Date().toISOString()
-    };
-
-    setStudents([newStudent, ...students]);
-
-    const client = window.CanteenSupabase?.getSupabaseClient();
-    if (client && window.CanteenSupabase?.isSupabaseConfigured()) {
-      try {
-        await client.from('siswa').insert([newStudent]);
-      } catch (err) {
-        console.error('Supabase create student error:', err);
+    setIsRegisteringStudent(true);
+    try {
+      // 1. Cek Duplikasi di State Lokal
+      const duplicateByName = students.find((s) =>
+        s.nama && s.nama.trim().toLowerCase() === trimmedName.toLowerCase()
+      );
+      if (duplicateByName) {
+        showToast(`Akun dengan nama "${duplicateByName.nama}" sudah terdaftar! Silakan langsung login.`, 'error');
+        setStudentLoginCredentials({ identifier: duplicateByName.nomor_induk || duplicateByName.nama, pin: '' });
+        setLoginTab('login_siswa');
+        return;
       }
-    }
 
-    handleLoginAsStudent(newStudent);
-    showToast(`Selamat ${newStudent.nama}! Akun Anda berhasil dibuat & Saldo: ${formatRupiah(newStudent.saldo)}`, 'success');
+      const duplicateById = students.find((s) =>
+        s.nomor_induk && s.nomor_induk.trim().toLowerCase() === trimmedNoInduk.toLowerCase()
+      );
+      if (duplicateById) {
+        showToast(`NISN / No. WhatsApp "${trimmedNoInduk}" sudah terdaftar pada akun "${duplicateById.nama}"! Silakan login.`, 'error');
+        setStudentLoginCredentials({ identifier: duplicateById.nomor_induk, pin: '' });
+        setLoginTab('login_siswa');
+        return;
+      }
+
+      const client = window.CanteenSupabase?.getSupabaseClient();
+      const isCloud = client && window.CanteenSupabase?.isSupabaseConfigured();
+
+      // 2. Cek Duplikasi di Supabase Cloud (jika terhubung)
+      if (isCloud) {
+        try {
+          const { data: existingCloud } = await client
+            .from('siswa')
+            .select('id_siswa, nama, nomor_induk')
+            .or(`nomor_induk.eq.${trimmedNoInduk},nama.ilike.${trimmedName}`)
+            .limit(1);
+
+          if (existingCloud && existingCloud.length > 0) {
+            const match = existingCloud[0];
+            showToast(`Akun "${match.nama}" (${match.nomor_induk}) sudah terdaftar di database! Silakan login.`, 'error');
+            setStudentLoginCredentials({ identifier: match.nomor_induk || match.nama, pin: '' });
+            setLoginTab('login_siswa');
+            return;
+          }
+        } catch (checkErr) {
+          console.warn('Cek duplikasi cloud siswa warning:', checkErr);
+        }
+      }
+
+      const cleanPin = (studentData.pin && studentData.pin.trim()) || '1234';
+      const id_siswa = 'SIS-' + Math.floor(1000 + Math.random() * 9000);
+      const initialSaldo = studentData.saldo !== undefined && studentData.saldo !== '' ? Number(studentData.saldo) : 50000;
+
+      // Data lengkap untuk UI frontend
+      const newStudent = {
+        id_siswa,
+        nama: trimmedName,
+        nomor_induk: trimmedNoInduk,
+        kelas: (studentData.kelas && studentData.kelas.trim()) || 'Kelas 1 SD',
+        saldo: initialSaldo,
+        pin: cleanPin,
+        status: 'aktif',
+        foto: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=300&q=80',
+        created_at: new Date().toISOString()
+      };
+
+      // Bersihkan payload khusus untuk database Supabase (hanya kolom yang valid di schema Postgres)
+      const supabasePayload = {
+        id_siswa: newStudent.id_siswa,
+        nama: newStudent.nama,
+        kelas: newStudent.kelas,
+        nomor_induk: newStudent.nomor_induk,
+        saldo: newStudent.saldo,
+        pin: newStudent.pin
+      };
+
+      if (isCloud) {
+        try {
+          const { data: insertedData, error: insertError } = await client
+            .from('siswa')
+            .insert([supabasePayload])
+            .select();
+
+          if (insertError) {
+            console.error('Supabase create student error:', insertError);
+            showToast(`Gagal mendaftar ke server: ${insertError.message}`, 'error');
+            return;
+          }
+          console.log('✅ Akun baru berhasil tersimpan langsung ke Cloud Supabase:', insertedData);
+        } catch (err) {
+          console.error('Supabase exception create student:', err);
+          showToast(`Terjadi kesalahan koneksi server: ${err.message}`, 'error');
+          return;
+        }
+      }
+
+      // Update Local State & LocalStorage
+      const updatedList = [newStudent, ...students.filter(s => s.id_siswa !== id_siswa)];
+      setStudents(updatedList);
+      try {
+        localStorage.setItem('canteen_students', JSON.stringify(updatedList));
+      } catch (e) {}
+
+      // Auto-login & Aktifkan Mode Pembeli
+      handleLoginAsStudent(newStudent);
+      playSound('success');
+      showToast(`🎉 Akun "${newStudent.nama}" berhasil dibuat & langsung terdaftar di sistem kasir!`, 'success');
+    } finally {
+      setIsRegisteringStudent(false);
+    }
   };
 
   // --- CUSTOMER SELF-SERVICE CHECKOUT PROCESS ---
@@ -913,13 +982,18 @@ function SchoolCanteenApp() {
           id_siswa: currentUser.id_siswa || null,
           total_harga: cartSubtotal,
           metode_pembayaran: customerPaymentMethod,
-          status_transaksi: customerPaymentMethod === 'Tunai' ? 'menunggu_kasir' : 'selesai',
+          status_transaksi: customerPaymentMethod === 'Tunai' ? 'pending' : 'selesai',
           kasir_nama: 'Self-Service E-Kantin',
           catatan: newTransaction.catatan
         }]);
 
         await client.from('detail_transaksi').insert(orderItems);
-        await client.from('pembayaran').insert([finalPayment]);
+        
+        const cleanPaymentRow = {
+          ...finalPayment,
+          status: customerPaymentMethod === 'Tunai' ? 'pending' : 'lunas'
+        };
+        await client.from('pembayaran').insert([cleanPaymentRow]);
 
         if (createdStockLogs.length > 0) {
           await client.from('stok_log').insert(createdStockLogs);
@@ -982,9 +1056,11 @@ function SchoolCanteenApp() {
 
     const client = window.CanteenSupabase?.getSupabaseClient();
     if (client && window.CanteenSupabase?.isSupabaseConfigured()) {
-      client.from('transaksi').update({ status_transaksi: newStatus }).eq('id_transaksi', id_transaksi);
+      const dbStatus = (newStatus === 'menunggu_kasir' || newStatus === 'diproses' || newStatus === 'siap_diambil') ? 'pending' : newStatus;
+      client.from('transaksi').update({ status_transaksi: dbStatus }).eq('id_transaksi', id_transaksi);
       if (newPaymentStatus) {
-        client.from('pembayaran').update({ status: newPaymentStatus }).eq('id_transaksi', id_transaksi);
+        const dbPayStatus = newPaymentStatus === 'menunggu' ? 'pending' : newPaymentStatus;
+        client.from('pembayaran').update({ status: dbPayStatus }).eq('id_transaksi', id_transaksi);
       }
     }
 
@@ -1401,6 +1477,84 @@ function SchoolCanteenApp() {
     playSound('success');
     showToast(`Berhasil mencatat stok ${type} (${quantity} porsi) untuk "${targetMenu.nama_menu}"`, 'success');
     setStockModal({ open: false, type: 'masuk', menuId: '', qty: 1, note: '', supplierId: '' });
+  };
+
+  // --- PENCATATAN BARANG KADALUARSA / RUSAK (AFKIR & WASTE) ---
+  const handleSaveExpiredItem = async () => {
+    const { menuId, qty, reason, customNote, autoMarkUnavailable } = expiredModal;
+    const quantity = parseInt(qty, 10);
+
+    if (!menuId) {
+      showToast('Pilih menu/barang yang kadaluarsa atau rusak terlebih dahulu!', 'error');
+      return;
+    }
+
+    const targetMenu = menus.find((m) => m.id_menu === menuId);
+    if (!targetMenu) {
+      showToast('Menu tidak ditemukan!', 'error');
+      return;
+    }
+
+    if (!quantity || quantity <= 0) {
+      showToast('Jumlah barang yang rusak/expired minimal 1 porsi!', 'error');
+      return;
+    }
+
+    if (quantity > targetMenu.stok) {
+      showToast(`Jumlah yang dibuang (${quantity}) melebihi stok yang ada (${targetMenu.stok} porsi)!`, 'error');
+      return;
+    }
+
+    const lossValue = quantity * targetMenu.harga;
+    const updatedStok = Math.max(0, targetMenu.stok - quantity);
+    const updatedStatus = (updatedStok === 0 && autoMarkUnavailable) ? 'tidak' : targetMenu.status;
+    const finalReason = reason === 'Lainnya (Tulis Manual)' && customNote ? customNote : `${reason}${customNote ? ' (' + customNote + ')' : ''}`;
+    const logKeterangan = `[KADALUARSA/RUSAK] ${finalReason} | Kerugian: ${formatRupiah(lossValue)}`;
+
+    const newStockLog = {
+      id_stok: 'EXP-' + Math.floor(1000 + Math.random() * 9000),
+      id_menu: menuId,
+      tanggal: new Date().toISOString(),
+      jenis: 'keluar',
+      jumlah: quantity,
+      keterangan: logKeterangan,
+      id_supplier: targetMenu.id_supplier || null
+    };
+
+    // Update Local States
+    const newStockLogs = [newStockLog, ...stockLogs];
+    setStockLogs(newStockLogs);
+
+    const updatedMenus = menus.map((m) => {
+      if (m.id_menu === menuId) {
+        return {
+          ...m,
+          stok: updatedStok,
+          status: updatedStatus
+        };
+      }
+      return m;
+    });
+    setMenus(updatedMenus);
+
+    // Sync to Supabase Cloud
+    const client = window.CanteenSupabase?.getSupabaseClient();
+    if (client && window.CanteenSupabase?.isSupabaseConfigured()) {
+      try {
+        await client.from('stok_log').insert([newStockLog]);
+        await client.from('menu').update({
+          stok: updatedStok,
+          status: updatedStatus,
+          updated_at: new Date().toISOString()
+        }).eq('id_menu', menuId);
+      } catch (err) {
+        console.error('Supabase save expired error:', err);
+      }
+    }
+
+    playSound('click');
+    showToast(`🗑️ ${quantity} porsi "${targetMenu.nama_menu}" dicatat sebagai Kadaluarsa/Rusak. Estimasi kerugian: ${formatRupiah(lossValue)}`, 'info');
+    setExpiredModal({ open: false, menuId: '', qty: 1, reason: 'Kadaluarsa (Expired Date Lewat)', customNote: '', autoMarkUnavailable: true });
   };
 
   // --- SISWA & TOPUP ---
@@ -3224,13 +3378,13 @@ function SchoolCanteenApp() {
                               <span className="text-xs font-bold text-slate-200">{ord.nama_siswa}</span>
                             </div>
                             <span className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
-                              ord.status_transaksi === 'menunggu_kasir'
+                              (ord.status_transaksi === 'menunggu_kasir' || ord.status_transaksi === 'pending')
                                 ? 'bg-amber-950 text-amber-300 border border-amber-500/50 animate-pulse'
                                 : ord.status_transaksi === 'diproses'
                                 ? 'bg-indigo-950 text-indigo-300 border border-indigo-500/50'
                                 : 'bg-emerald-950 text-emerald-300 border border-emerald-500/50'
                             }`}>
-                              {ord.status_transaksi === 'menunggu_kasir' ? '⏳ Menunggu Kasir' : ord.status_transaksi === 'diproses' ? '👨‍🍳 Diproses' : '✅ Siap Diambil'}
+                              {(ord.status_transaksi === 'menunggu_kasir' || ord.status_transaksi === 'pending') ? '⏳ Menunggu Kasir' : ord.status_transaksi === 'diproses' ? '👨‍🍳 Diproses' : '✅ Siap Diambil'}
                             </span>
                           </div>
 
@@ -3258,7 +3412,7 @@ function SchoolCanteenApp() {
 
                         {/* Kasir Action Buttons for This Order */}
                         <div className="space-y-1.5 pt-1">
-                          {ord.status_transaksi === 'menunggu_kasir' && ord.metode_pembayaran === 'Tunai' && (
+                          {(ord.status_transaksi === 'menunggu_kasir' || ord.status_transaksi === 'pending') && ord.metode_pembayaran === 'Tunai' && (
                             <button
                               onClick={() => handleUpdateOrderStatus(ord.id_transaksi, 'diproses', 'lunas')}
                               className="w-full py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition shadow flex items-center justify-center space-x-1"
@@ -3268,7 +3422,7 @@ function SchoolCanteenApp() {
                             </button>
                           )}
 
-                          {ord.status_transaksi === 'menunggu_kasir' && ord.metode_pembayaran !== 'Tunai' && (
+                          {(ord.status_transaksi === 'menunggu_kasir' || ord.status_transaksi === 'pending') && ord.metode_pembayaran !== 'Tunai' && (
                             <button
                               onClick={() => handleUpdateOrderStatus(ord.id_transaksi, 'diproses')}
                               className="w-full py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-slate-950 font-black text-xs transition shadow flex items-center justify-center space-x-1"
@@ -3344,6 +3498,24 @@ function SchoolCanteenApp() {
                       </button>
                     )}
                   </div>
+                  <button
+                    onClick={() => {
+                      playSound('click');
+                      setExpiredModal({
+                        open: true,
+                        menuId: menus[0]?.id_menu || '',
+                        qty: 1,
+                        reason: 'Kadaluarsa (Expired Date Lewat)',
+                        customNote: '',
+                        autoMarkUnavailable: true
+                      });
+                    }}
+                    className="px-3.5 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-xs transition flex items-center justify-center space-x-1.5 shadow-sm whitespace-nowrap self-stretch sm:self-auto active:scale-95"
+                    title="Catat barang/menu yang kadaluarsa, basi, atau rusak"
+                  >
+                    <span>🗑️</span>
+                    <span>Catat Kadaluarsa / Rusak</span>
+                  </button>
                 </div>
 
                 {/* Main Categories Bar */}
@@ -3502,17 +3674,38 @@ function SchoolCanteenApp() {
                             <span className="text-sm sm:text-base font-extrabold text-emerald-400">
                               {formatRupiah(item.harga)}
                             </span>
-                            <button
-                              disabled={!isAvailable}
-                              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
-                                isAvailable
-                                  ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm'
-                                  : 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                              }`}
-                            >
-                              <span>+</span>
-                              <span>Pesan</span>
-                            </button>
+                            <div className="flex items-center space-x-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  playSound('click');
+                                  setExpiredModal({
+                                    open: true,
+                                    menuId: item.id_menu,
+                                    qty: 1,
+                                    reason: 'Kadaluarsa (Expired Date Lewat)',
+                                    customNote: '',
+                                    autoMarkUnavailable: true
+                                  });
+                                }}
+                                className="p-1 rounded-lg bg-slate-900 hover:bg-rose-950 text-slate-400 hover:text-rose-300 border border-slate-700/80 transition text-xs"
+                                title="Catat barang ini kadaluarsa / rusak"
+                              >
+                                🗑️
+                              </button>
+                              <button
+                                disabled={!isAvailable}
+                                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center space-x-1 ${
+                                  isAvailable
+                                    ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-sm'
+                                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                                }`}
+                              >
+                                <span>+</span>
+                                <span>Pesan</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -3850,7 +4043,24 @@ function SchoolCanteenApp() {
                           <td className="px-4 py-3 text-slate-400 text-[11px]">
                             {supplierObj ? supplierObj.nama_supplier : '-'}
                           </td>
-                          <td className="px-4 py-3 text-right space-x-1">
+                          <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+                            <button
+                              onClick={() => {
+                                playSound('click');
+                                setExpiredModal({
+                                  open: true,
+                                  menuId: item.id_menu,
+                                  qty: item.stok > 0 ? 1 : 1,
+                                  reason: 'Kadaluarsa (Expired Date Lewat)',
+                                  customNote: '',
+                                  autoMarkUnavailable: true
+                                });
+                              }}
+                              className="px-2 py-1 rounded bg-rose-950/70 hover:bg-rose-900 border border-rose-800/60 text-rose-300 text-[11px] font-semibold transition"
+                              title="Catat Kadaluarsa / Rusak (Afkir)"
+                            >
+                              🗑️ Afkir
+                            </button>
                             <button
                               onClick={() => setPriceModal({ open: true, menu: item, newPrice: item.harga.toString() })}
                               className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-300 text-[11px] font-semibold transition"
@@ -3888,7 +4098,7 @@ function SchoolCanteenApp() {
           <div className="space-y-5 animate-fade-in">
             
             {/* KPI Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
               <div className="glass-panel p-4 rounded-2xl border-slate-800 space-y-1">
                 <div className="text-xs text-slate-400 font-medium">Total Menu / SKU</div>
                 <div className="text-2xl font-black text-slate-100">{menus.length}</div>
@@ -3909,28 +4119,84 @@ function SchoolCanteenApp() {
                 <div className="text-2xl font-black text-rose-400">{menus.filter((m) => m.stok === 0).length}</div>
                 <div className="text-[10px] text-rose-500/80">Tidak bisa dipesan</div>
               </div>
+              {(() => {
+                const expiredLogs = stockLogs.filter((l) => l.keterangan && l.keterangan.includes('[KADALUARSA/RUSAK]'));
+                const totalExpiredQty = expiredLogs.reduce((sum, l) => sum + (Number(l.jumlah) || 0), 0);
+                return (
+                  <div className="glass-panel p-4 rounded-2xl border-rose-900/50 bg-rose-950/25 space-y-1 col-span-2 sm:col-span-1">
+                    <div className="text-xs text-rose-300 font-bold flex items-center justify-between">
+                      <span>Barang Afkir / Rusak</span>
+                      <span>🗑️</span>
+                    </div>
+                    <div className="text-2xl font-black text-rose-300">{totalExpiredQty} porsi</div>
+                    <div className="text-[10px] text-rose-400/80">{expiredLogs.length} kali pencatatan</div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Action Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 glass-panel p-4 rounded-2xl">
               <div>
                 <h3 className="font-bold text-base text-slate-100">Riwayat Mutasi Stok (Kartu Stok)</h3>
-                <p className="text-xs text-slate-400">Pencatatan barang masuk dari supplier dan barang keluar/rusak.</p>
+                <p className="text-xs text-slate-400">Pencatatan barang masuk dari supplier, penjualan, dan barang afkir/kadaluarsa.</p>
               </div>
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center flex-wrap gap-2">
                 <button
                   onClick={() => setStockModal({ open: true, type: 'masuk', menuId: menus[0]?.id_menu || '', qty: 10, note: 'Restock Pasokan Harian', supplierId: suppliers[0]?.id_supplier || '' })}
-                  className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md shadow-emerald-500/20"
+                  className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-md shadow-emerald-500/20 transition active:scale-95"
                 >
                   📥 Catat Stok Masuk
                 </button>
                 <button
-                  onClick={() => setStockModal({ open: true, type: 'keluar', menuId: menus[0]?.id_menu || '', qty: 1, note: 'Kadaluarsa / Rusak', supplierId: '' })}
-                  className="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 font-bold text-xs"
+                  onClick={() => setStockModal({ open: true, type: 'keluar', menuId: menus[0]?.id_menu || '', qty: 1, note: 'Pemakaian Rutin', supplierId: '' })}
+                  className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 font-bold text-xs transition active:scale-95"
                 >
-                  📤 Catat Stok Keluar
+                  📤 Stok Keluar Lain
+                </button>
+                <button
+                  onClick={() => {
+                    playSound('click');
+                    setExpiredModal({
+                      open: true,
+                      menuId: menus[0]?.id_menu || '',
+                      qty: 1,
+                      reason: 'Kadaluarsa (Expired Date Lewat)',
+                      customNote: '',
+                      autoMarkUnavailable: true
+                    });
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-500 hover:to-rose-600 text-white font-bold text-xs shadow-md shadow-rose-900/40 flex items-center space-x-1.5 transition active:scale-95"
+                >
+                  <span>🗑️</span>
+                  <span>Catat Kadaluarsa / Rusak</span>
                 </button>
               </div>
+            </div>
+
+            {/* Filter Tabs for Mutasi Stok */}
+            <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
+              <span className="text-slate-400 text-xs font-semibold whitespace-nowrap mr-1">Filter Mutasi:</span>
+              {[
+                { id: 'Semua', label: `Semua Mutasi (${stockLogs.length})` },
+                { id: 'masuk', label: `📥 Stok Masuk (${stockLogs.filter((l) => l.jenis === 'masuk').length})` },
+                { id: 'keluar_biasa', label: `📤 Stok Keluar (${stockLogs.filter((l) => l.jenis === 'keluar' && (!l.keterangan || !l.keterangan.includes('[KADALUARSA/RUSAK]'))).length})` },
+                { id: 'expired', label: `🗑️ Kadaluarsa & Rusak (${stockLogs.filter((l) => l.keterangan && l.keterangan.includes('[KADALUARSA/RUSAK]')).length})` }
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  onClick={() => setStockFilterType(tab.id)}
+                  className={`px-3 py-1.5 rounded-xl font-bold transition whitespace-nowrap text-xs ${
+                    stockFilterType === tab.id
+                      ? tab.id === 'expired'
+                        ? 'bg-rose-500 text-white shadow-lg shadow-rose-900/30'
+                        : 'bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-950/30'
+                      : 'bg-slate-900/90 text-slate-400 hover:text-slate-200 border border-slate-800'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
             {/* Stock Logs Table */}
@@ -3949,35 +4215,57 @@ function SchoolCanteenApp() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/60">
-                    {stockLogs.map((log) => {
-                      const menuObj = menus.find((m) => m.id_menu === log.id_menu);
-                      const supplierObj = suppliers.find((s) => s.id_supplier === log.id_supplier);
-                      return (
-                        <tr key={log.id_stok} className="hover:bg-slate-900/50 transition">
-                          <td className="px-4 py-3 font-mono text-[11px] text-slate-400">{log.id_stok}</td>
-                          <td className="px-4 py-3 text-slate-300">{formatDate(log.tanggal)}</td>
-                          <td className="px-4 py-3 font-bold text-slate-100">
-                            {menuObj ? menuObj.nama_menu : log.id_menu}
-                          </td>
-                          <td className="px-4 py-3">
-                            <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
-                              log.jenis === 'masuk'
-                                ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/60'
-                                : 'bg-rose-950 text-rose-400 border border-rose-800/60'
-                            }`}>
-                              {log.jenis === 'masuk' ? '📥 Masuk' : '📤 Keluar'}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 font-extrabold text-slate-100">
-                            {log.jumlah} porsi
-                          </td>
-                          <td className="px-4 py-3 text-slate-300 text-[11px]">{log.keterangan}</td>
-                          <td className="px-4 py-3 text-slate-400 text-[11px]">
-                            {supplierObj ? supplierObj.nama_supplier : '-'}
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {stockLogs
+                      .filter((log) => {
+                        const isExpired = log.keterangan && log.keterangan.includes('[KADALUARSA/RUSAK]');
+                        if (stockFilterType === 'masuk') return log.jenis === 'masuk';
+                        if (stockFilterType === 'keluar_biasa') return log.jenis === 'keluar' && !isExpired;
+                        if (stockFilterType === 'expired') return isExpired;
+                        return true;
+                      })
+                      .map((log) => {
+                        const menuObj = menus.find((m) => m.id_menu === log.id_menu);
+                        const supplierObj = suppliers.find((s) => s.id_supplier === log.id_supplier);
+                        const isExpired = log.keterangan && log.keterangan.includes('[KADALUARSA/RUSAK]');
+                        return (
+                          <tr key={log.id_stok} className={`transition ${isExpired ? 'bg-rose-950/20 hover:bg-rose-950/35' : 'hover:bg-slate-900/50'}`}>
+                            <td className="px-4 py-3 font-mono text-[11px] text-slate-400">{log.id_stok}</td>
+                            <td className="px-4 py-3 text-slate-300">{formatDate(log.tanggal)}</td>
+                            <td className="px-4 py-3 font-bold text-slate-100">
+                              {menuObj ? menuObj.nama_menu : log.id_menu}
+                            </td>
+                            <td className="px-4 py-3">
+                              {isExpired ? (
+                                <span className="px-2 py-0.5 rounded text-[10px] font-extrabold uppercase bg-rose-950 text-rose-300 border border-rose-700/60 inline-flex items-center space-x-1">
+                                  <span>🗑️</span>
+                                  <span>Afkir / Rusak</span>
+                                </span>
+                              ) : (
+                                <span className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                                  log.jenis === 'masuk'
+                                    ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/60'
+                                    : 'bg-rose-950 text-rose-400 border border-rose-800/60'
+                                }`}>
+                                  {log.jenis === 'masuk' ? '📥 Masuk' : '📤 Keluar'}
+                                </span>
+                              )}
+                            </td>
+                            <td className="px-4 py-3 font-extrabold text-slate-100">
+                              {log.jumlah} porsi
+                            </td>
+                            <td className="px-4 py-3 text-slate-300 text-[11px]">
+                              {isExpired ? (
+                                <span className="text-rose-300 font-medium">{log.keterangan}</span>
+                              ) : (
+                                log.keterangan
+                              )}
+                            </td>
+                            <td className="px-4 py-3 text-slate-400 text-[11px]">
+                              {supplierObj ? supplierObj.nama_supplier : '-'}
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </tbody>
                 </table>
               </div>
@@ -7202,14 +7490,19 @@ function SchoolCanteenApp() {
                         onChange={(e) => setNewStudentForm({ ...newStudentForm, saldo: e.target.value })}
                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-100 font-bold text-xs focus:border-emerald-500 focus:outline-none"
                       />
+                      <span className="text-[10px] text-slate-500 mt-1 block leading-tight">Saldo simulasi. Top-up saldo nyata dapat diisi di kasir kantin.</span>
                     </div>
                   </div>
 
                   <button
+                    disabled={isRegisteringStudent}
                     onClick={() => handleRegisterAndLoginStudent(newStudentForm)}
-                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs transition shadow-lg shadow-emerald-500/25 active:scale-98"
+                    className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs transition shadow-lg shadow-emerald-500/25 active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2"
                   >
-                    ✨ Buat Akun & Langsung Mulai Pesan
+                    {isRegisteringStudent && (
+                      <span className="w-4 h-4 rounded-full border-2 border-slate-950 border-t-transparent animate-spin inline-block"></span>
+                    )}
+                    <span>{isRegisteringStudent ? 'Mendaftarkan Akun ke Database...' : '✨ Buat Akun & Langsung Mulai Pesan'}</span>
                   </button>
 
                   <div className="text-center pt-1">

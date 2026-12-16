@@ -164,13 +164,14 @@ async function fetchAllSupabaseData() {
     const trxPay = rawPayments.find((p) => p.id_transaksi === trx.id_transaksi);
     return {
       ...trx,
+      status_transaksi: trx.status_transaksi === 'pending' ? 'menunggu_kasir' : trx.status_transaksi,
       items: trxItems,
       pembayaran: trxPay || {
         id_pembayaran: 'PAY-' + trx.id_transaksi,
         jumlah_bayar: trx.total_harga,
         kembalian: 0,
         metode: trx.metode_pembayaran,
-        status: 'lunas'
+        status: (trx.status_transaksi === 'selesai' || trx.metode_pembayaran === 'Saldo Siswa' || trx.metode_pembayaran === 'QRIS') ? 'lunas' : 'menunggu'
       }
     };
   });
@@ -225,7 +226,8 @@ async function seedInitialDataToSupabase(initialData) {
       nama: s.nama,
       kelas: s.kelas,
       nomor_induk: s.nomor_induk,
-      saldo: s.saldo || 0
+      saldo: s.saldo || 0,
+      pin: s.pin || '1234'
     }));
     const { error } = await client.from('siswa').upsert(cleanStudents, { onConflict: 'id_siswa' });
     if (error) console.warn('Seed siswa error:', error.message);
